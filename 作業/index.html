@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>富邦旅平險 AI 全球顧問系統</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        :root {
+            --fubon-blue: #0067b2;
+            --fubon-light: #eefbff;
+            --danger-red: #d32f2f;
+            --warning-orange: #f57c00;
+        }
+
+        body {
+            font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+            background-color: #f0f4f8;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .main-wrapper {
+            display: flex;
+            gap: 25px;
+            width: 100%;
+            max-width: 1500px;
+            min-height: 100vh;
+            align-items: flex-start;
+        }
+
+        /* 左側：地圖與詳情區 */
+        .left-panel {
+            flex: 2;
+            background: white;
+            padding: 25px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .search-container {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        
+        .search-container input {
+            flex: 1;
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            padding: 10px 15px;
+            font-size: 14px;
+        }
+
+        .search-container button {
+            background-color: var(--warning-orange);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            padding: 0 25px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+        
+        .search-container button:hover { background-color: #e65100; }
+
+        #map-container {
+            width: 100%;
+            flex-grow: 1;
+            min-height: 500px;
+            border: 1px solid #eee;
+            border-radius: 10px;
+        }
+
+        #detail-panel {
+            margin-top: 20px;
+            padding: 20px;
+            background: #fafafa;
+            border-left: 6px solid #ccc;
+            border-radius: 10px;
+            display: none;
+        }
+
+        /* ✨ 核心改版：雷達圖佈局改為 Flex 並列 */
+        .radar-flex-wrapper {
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+            margin-top: 15px;
+            border-top: 1px dashed #ddd;
+            padding-top: 20px;
+        }
+
+        .risk-explanation-box {
+            flex: 1;
+            background: #fff;
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid var(--fubon-light);
+            font-size: 13px;
+            line-height: 1.6;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+
+        .chart-box {
+            flex: 1.5;
+            position: relative;
+        }
+
+        /* 右側：AI 顧問諮詢區 */
+        .right-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            min-width: 400px;
+        }
+
+        .card {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        .ai-header {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            color: var(--fubon-blue);
+            margin-bottom: 25px;
+            border-bottom: 2px solid var(--fubon-light);
+            padding-bottom: 10px;
+        }
+
+        .form-group { margin-bottom: 20px; }
+        label { font-size: 14px; color: #555; font-weight: bold; display: block; margin-bottom: 8px; }
+        input, select {
+            width: 100%;
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            font-size: 16px;
+            box-sizing: border-box;
+        }
+
+        button.primary-btn {
+            width: 100%;
+            padding: 15px;
+            background: var(--fubon-blue);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        button.primary-btn:hover { background: #004d85; transform: translateY(-2px); }
+
+        #ai-response {
+            margin-top: 20px;
+            padding: 20px;
+            background: var(--fubon-light);
+            border-radius: 15px;
+            font-size: 15px;
+            line-height: 1.7;
+            display: none;
+            white-space: pre-wrap;
+            border: 1px solid #d0e8f2;
+        }
+
+        .input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        
+        .spinner {
+            width: 20px; height: 20px;
+            border: 3px solid rgba(0, 103, 178, 0.2);
+            border-top: 3px solid var(--fubon-blue);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            display: inline-block; margin-right: 10px;
+        }
+
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .loading-container {
+            display: none; text-align: center; margin-top: 20px; padding: 15px;
+            background: #f0f7ff; border-radius: 10px; color: var(--fubon-blue); font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div class="main-wrapper">
+    <div class="left-panel">
+        <h2 style="color: #2c3e50; margin: 0 0 15px 0;">🌍 全球旅遊警示即時分級地圖</h2>
+        
+        <div class="search-container">
+            <input type="text" id="search-input" placeholder="🔍 快速搜尋國家 (例如：日本、美國、埃及)">
+            <button onclick="triggerSearch()">搜尋</button>
+        </div>
+
+        <div id="map-container"></div>
+        
+        <div id="detail-panel">
+            <h3 id="detail-title" style="margin-top: 0;"></h3>
+            <div id="detail-content" style="margin-bottom: 15px; font-size: 13px; color: #555;"></div>
+            
+            <div id="radar-container" class="radar-flex-wrapper" style="display: none;">
+                
+                <div class="risk-explanation-box">
+                    <div style="color: var(--fubon-blue); font-weight: bold; margin-bottom: 10px; font-size: 14px; border-bottom: 2px solid var(--fubon-blue); padding-bottom: 5px;">🎯 指標深度解析</div>
+                    <div style="margin-bottom: 10px;">
+                        <p style="margin: 6px 0;"><b>🚨 治安風險：</b>當地犯罪率評估，建議配置<b>財物損失險</b>。</p>
+                        <p style="margin: 6px 0;"><b>🏥 醫療負擔：</b>就醫昂貴程度，應強化<b>海外突發疾病醫療</b>。</p>
+                        <p style="margin: 6px 0;"><b>🦠 傳染病風險：</b>考量流行病現狀，建議配備<b>疫病保障</b>。</p>
+                        <p style="margin: 6px 0;"><b>🌪️ 天災機率：</b>極端氣候評估，對應<b>行程延誤/取消保障</b>。</p>
+                        <p style="margin: 6px 0;"><b>🚗 交通安全：</b>道路事故率評估，重視<b>意外傷害醫療</b>。</p>
+                    </div>
+                </div>
+                
+                <div class="chart-box">
+                    <div id="radar-chart" style="width: 100%; height: 280px;"></div>
+                    <div style="text-align: center; font-size: 11px; color: #666; margin-top: 5px;">
+                        <span style="color:#4caf50">● 0-30 基礎</span> | <span style="color:#f57c00">● 40-60 進階</span> | <span style="color:#d32f2f">● 70-100 拉滿</span>
+                    </div>
+                </div>
+                
+            </div>
+        </div>
+    </div>
+
+    <div class="right-panel">
+        <div class="card">
+            <div class="ai-header">
+                <span style="font-size: 32px;">🤖</span>
+                <h2 style="margin: 0;">富邦 AI 智能顧問</h2>
+            </div>
+
+            <div class="form-group">
+                <label>1. 預計前往國家</label>
+                <input type="text" id="country" placeholder="例如：日本">
+            </div>
+            <div class="form-group">
+                <label>2. 具體地區 (可不填)</label>
+                <input type="text" id="region" placeholder="例如：北海道">
+            </div>
+
+            <div class="input-grid">
+                <div class="form-group"><label>📅 出發日期</label><input type="date" id="start-date"></div>
+                <div class="form-group"><label>📅 回程日期</label><input type="date" id="end-date"></div>
+            </div>
+
+            <div class="input-grid">
+                <div class="form-group"><label>👤 旅客年齡</label><input type="number" id="age" value="25"></div>
+                <div class="form-group">
+                    <label>💼 職業類別</label>
+                    <select id="job">
+                        <option value="內勤人員">一般內勤</option>
+                        <option value="外勤人員">業務外勤</option>
+                        <option value="工程人員">現場工程</option>
+                        <option value="學生/家管" selected>學生/家管</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>🎯 主要活動</label>
+                <select id="activity">
+                    <option value="一般觀光">🏛️ 一般觀光</option>
+                    <option value="滑雪運動">🎿 滑雪運動</option>
+                    <option value="水上活動">🏄 水上活動</option>
+                    <option value="登山/露營">⛺ 登山/露營</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>💡 您的需求或附加條件</label>
+                <input type="text" id="conditions" placeholder="例如：保費便宜">
+            </div>
+
+            <button class="primary-btn" id="plan-btn" onclick="askAI()">開始規劃保障方案</button>
+
+            <div id="ai-loading" class="loading-container">
+                <div class="spinner"></div>
+                <span>🔍 顧問正在根據您的資料精算方案...</span>
+            </div>
+            <div id="ai-response"></div>
+        </div>
+        
+        <div class="card" style="padding: 20px; font-size: 13px; color: #666; background: #fffbe6; border: 1px solid #ffe58f;">
+            📌 <b>使用小技巧：</b><br>
+            您可以使用<b>上方搜尋列</b>直接查詢國家，左方會立即顯示該國的<b>風險雷達圖</b>，右側則自動填好國家名稱！
+        </div>
+    </div>
+</div>
+
+<script>
+    const countryRiskData = {
+        "日本": [20, 20, 20, 70, 30], "韓國": [30, 20, 20, 40, 40], "南韓": [30, 20, 20, 40, 40],
+        "中國": [70, 50, 40, 60, 60], "蒙古": [40, 70, 50, 70, 60], "北韓": [90, 90, 80, 60, 60],
+        "新加坡": [20, 85, 20, 20, 30], "汶萊": [20, 30, 20, 20, 30], "馬來西亞": [50, 50, 60, 50, 70],
+        "泰國": [50, 50, 60, 50, 70], "越南": [50, 50, 60, 50, 70], "印尼": [70, 60, 70, 80, 70],
+        "菲律賓": [70, 60, 70, 80, 70], "東帝汶": [70, 60, 70, 80, 70], "緬甸": [80, 80, 70, 60, 80],
+        "柬埔寨": [80, 80, 70, 60, 80], "寮國": [80, 80, 70, 60, 80], "澳洲": [30, 20, 20, 50, 30],
+        "紐西蘭": [30, 20, 20, 50, 30], "斐濟": [50, 60, 60, 70, 60], "帛琉": [50, 60, 60, 70, 60],
+        "巴布亞紐幾內亞": [60, 60, 60, 70, 60], "阿聯": [30, 30, 30, 20, 50], "沙烏地阿拉伯": [30, 30, 30, 20, 50],
+        "卡達": [30, 30, 30, 20, 50], "土耳其": [50, 40, 30, 60, 50], "伊朗": [70, 60, 50, 50, 70],
+        "約旦": [70, 60, 50, 50, 70], "以色列": [80, 20, 30, 30, 40], "敘利亞": [100, 90, 80, 60, 90],
+        "伊拉克": [100, 90, 80, 60, 90], "阿富汗": [100, 90, 80, 60, 90], "加薩走廊": [100, 100, 90, 40, 90],
+        "哈薩克": [60, 70, 50, 50, 60], "印度": [80, 70, 70, 70, 80], "巴基斯坦": [70, 70, 70, 70, 80],
+        "斯里蘭卡": [70, 70, 70, 70, 80], "尼泊爾": [40, 60, 50, 60, 70], "馬爾地夫": [40, 60, 50, 60, 70],
+        "瑞典": [20, 20, 20, 30, 20], "冰島": [20, 20, 20, 40, 20], "英國": [30, 20, 20, 30, 30],
+        "法國": [30, 20, 20, 30, 30], "德國": [30, 20, 20, 30, 30], "瑞士": [30, 20, 20, 30, 30],
+        "義大利": [40, 30, 20, 40, 40], "西班牙": [40, 30, 20, 40, 40], "捷克": [40, 40, 30, 30, 50],
+        "波蘭": [40, 40, 30, 30, 50], "俄羅斯": [100, 60, 40, 40, 50], "烏克蘭": [100, 80, 50, 30, 70],
+        "加拿大": [30, 40, 20, 40, 30], "美國": [50, 100, 30, 60, 50], "智利": [50, 40, 40, 60, 50],
+        "阿根廷": [50, 40, 40, 60, 50], "墨西哥": [70, 60, 60, 60, 70], "巴西": [70, 60, 60, 60, 70],
+        "秘魯": [70, 60, 60, 60, 70], "委內瑞拉": [80, 70, 60, 70, 70], "古巴": [60, 60, 50, 80, 60],
+        "海地": [100, 100, 90, 80, 90], "模里西斯": [30, 50, 40, 40, 50], "埃及": [60, 60, 50, 40, 60],
+        "南非": [60, 60, 50, 40, 60], "摩洛哥": [60, 60, 50, 40, 60], "索馬利亞": [100, 90, 90, 50, 90],
+        "蘇丹": [100, 90, 90, 50, 90], "奈及利亞": [80, 80, 80, 50, 80], "肯亞": [80, 80, 80, 50, 80],
+        "坦尚尼亞": [80, 80, 80, 50, 80]
+    };
+    const defaultRisks = [50, 50, 50, 50, 50];
+
+    const myChart = echarts.init(document.getElementById('map-container'));
+    let radarChart = null; 
+    let alertDataArray = [];
+
+
+
+    const countryMapping = {
+    "美國": "United States of America", "維吉尼亞州西南部": "United States of America", "加拿大": "Canada", "墨西哥": "Mexico",
+            "日本": "Japan", "韓國": "South Korea", "南韓": "South Korea", "北韓": "North Korea", "中國": "China", "蒙古": "Mongolia", 
+            "菲律宾": "Philippines", "菲律賓": "Philippines", "民答那峨島": "Philippines", "越南": "Vietnam", "泰國": "Thailand", "印尼": "Indonesia", "馬來西亞": "Malaysia", "新加坡": "Singapore",
+            "緬甸": "Myanmar", "仰光省": "Myanmar", "克欽邦": "Myanmar", "柬埔寨": "Cambodia", "柏威夏省": "Cambodia", "奧多棉芷省": "Cambodia", "班達棉芷省": "Cambodia", "寮國": "Laos", "汶萊": "Brunei", "東帝汶": "East Timor",
+            "印度": "India", "西孟加拉州": "India", "巴基斯坦": "Pakistan", "孟加拉": "Bangladesh", "斯里蘭卡": "Sri Lanka", "馬爾地夫": "Maldives", "尼泊爾": "Nepal", "不丹": "Bhutan",
+            "沙烏地阿拉伯": "Saudi Arabia", "伊朗": "Iran", "伊拉克": "Iraq", "敘利亞": "Syria", "黎巴嫩": "Lebanon", "以色列": "Israel", "約旦": "Jordan", "約旦河西岸地區": "West Bank", "加薩走廊": "Palestine",
+            "科威特": "Kuwait", "阿聯": "United Arab Emirates", "阿拉伯聯合大公國": "United Arab Emirates", "卡達": "Qatar", "巴林": "Bahrain", "巴林王國": "Bahrain", "阿曼": "Oman", "葉門": "Yemen",
+            "土耳其": "Turkey", "賽普勒斯": "Cyprus", "阿富汗": "Afghanistan", "哈薩克": "Kazakhstan", "烏茲別克": "Uzbekistan", "土庫曼": "Turkmenistan", "塔吉克": "Tajikistan", "吉爾吉斯": "Kyrgyzstan",
+            "喬治亞": "Georgia", "亞美尼亞": "Armenia", "亞塞拜然共和國": "Azerbaijan",
+            "英國": "United Kingdom", "愛爾蘭": "Ireland", "法國": "France", "德國": "Germany", "荷蘭": "Netherlands", "比利時": "Belgium", "盧森堡": "Luxembourg",
+            "義大利": "Italy", "教廷": "Vatican", "聖馬利諾": "San Marino", "摩納哥": "Monaco", "安道爾": "Andorra", "西班牙": "Spain", "葡萄牙": "Portugal", "希臘": "Greece", "馬爾他": "Malta", 
+            "瑞士": "Switzerland", "列支敦斯登": "Liechtenstein", "奧地利": "Austria", "捷克": "Czech Republic", "斯洛伐克": "Slovakia", "波蘭": "Poland", "匈牙利": "Hungary",
+            "瑞典": "Sweden", "挪威": "Norway", "丹麥": "Denmark", "芬蘭": "Finland", "冰島": "Iceland", "俄羅斯": "Russia", "烏克蘭": "Ukraine", "白俄羅斯": "Belarus", "摩爾多瓦共和國": "Moldova",
+            "羅馬尼亞": "Romania", "保加利亞": "Bulgaria", "塞爾維亞共和國": "Republic of Serbia", "克羅埃西亞": "Croatia", "波士尼亞與赫塞哥維納": "Bosnia and Herzegovina", "阿爾巴尼亞": "Albania", "斯洛維尼亞": "Slovenia", "北馬其頓": "Macedonia", "蒙特內哥羅": "Montenegro", "科索沃共和國": "Kosovo",
+            "立陶宛": "Lithuania", "拉脫維亞": "Latvia", "愛沙尼亞": "Estonia",
+            "瓜地馬拉": "Guatemala", "貝里斯": "Belize", "宏都拉斯": "Honduras", "薩爾瓦多": "El Salvador", "尼加拉瓜": "Nicaragua", "哥斯大黎加": "Costa Rica", "巴拿馬": "Panama", "巴拿馬共和國": "Panama",
+            "古巴": "Cuba", "牙買加": "Jamaica", "海地": "Haiti", "多明尼加": "Dominican Republic", "巴哈馬": "The Bahamas", "百慕達": "Bermuda",
+            "安地卡及巴布達": "Antigua and Barbuda", "巴貝多": "Barbados", "多米尼克": "Dominica", "格瑞那達": "Grenada", "聖露西亞": "Saint Lucia", "聖文森及格瑞那丁": "Saint Vincent and the Grenadines", "聖克里斯多福及尼維斯": "Saint Kitts and Nevis", "千里達及托巴哥": "Trinidad and Tobago",
+            "巴西": "Brazil", "阿根廷": "Argentina", "智利": "Chile", "秘魯": "Peru", "哥倫比亞": "Colombia", "委內瑞拉": "Venezuela", "厄瓜多": "Ecuador", "玻利維亞": "Bolivia", "巴拉圭": "Paraguay", "烏拉圭共和國": "Uruguay", "蓋亞那共和國": "Guyana", "蘇利南": "Suriname",
+            "法屬圭亞那": "French Guiana", "法屬馬丁尼克": "Martinique", "法屬瓜地洛普": "Guadeloupe", "法屬留尼旺島": "Reunion", "法屬馬約特島": "Mayotte", "法屬聖巴瑟米": "Saint Barthelemy", "法屬玻里尼西亞": "French Polynesia", "新喀里多尼亞": "New Caledonia", "瓦利斯群島和富圖那群島": "Wallis and Futuna",
+            "美屬波多黎各": "Puerto Rico", "美屬維京群島": "United States Virgin Islands", "英屬蒙哲臘": "Montserrat", "英屬開曼群島": "Cayman Islands", "英屬安吉拉": "Anguilla", "荷屬阿魯巴": "Aruba", "荷屬古拉索": "Curacao", "荷屬聖佑達修斯": "Sint Eustatius", "荷屬沙巴": "Saba", "聖馬丁": "Saint Martin",
+            "埃及": "Egypt", "阿拉伯埃及共和國": "Egypt", "利比亞": "Libya", "突尼西亞": "Tunisia", "阿爾及利亞": "Algeria", "摩洛哥": "Morocco",
+            "南非": "South Africa", "開普敦": "South Africa", "奈及利亞": "Nigeria", "肯亞": "Kenya", "衣索比亞": "Ethiopia", "坦尚尼亞": "United Republic of Tanzania", "烏干達": "Uganda",
+            "索馬利亞": "Somalia", "索馬利蘭共和國": "Somaliland", "蘇丹": "Sudan", "南蘇丹共和國": "South Sudan", "吉布地共和國": "Djibouti", "厄利垂亞": "Eritrea",
+            "安哥拉": "Angola", "莫三比克": "Mozambique", "Cabo Delgado省": "Mozambique", "馬達加斯加": "Madagascar", "辛巴威": "Zimbabwe", "尚比亞": "Zambia", "馬拉威": "Malawi", "納米比亞": "Namibia", "波札那共和國": "Botswana", "賴索托": "Lesotho", "史瓦帝尼王國": "Swaziland",
+            "塞內加爾": "Senegal", "迦納": "Ghana", "象牙海岸": "Ivory Coast", "喀麥隆": "Cameroon", "剛果民主共和國": "Democratic Republic of the Congo", "剛果共和國": "Republic of the Congo", "盧安達": "Rwanda", "蒲隆地": "Burundi", "馬利": "Mali", "尼日": "Niger", "查德": "Chad", "中非": "Central African Republic",
+            "幾內亞": "Guinea", "赤道幾內亞": "Equatorial Guinea", "幾內亞比索": "Guinea Bissau", "加彭": "Gabon", "多哥": "Togo", "貝南共和國": "Benin", "布吉納法索": "Burkina Faso", "賴比瑞亞": "Liberia", "獅子山": "Sierra Leone", "甘比亞": "Gambia", "茅利塔尼亞": "Mauritania",
+            "維德角": "Cape Verde", "聖多美普林西比": "Sao Tome and Principe", "塞席爾": "Seychelles", "葛摩聯盟": "Comoros", "模里西斯": "Mauritius",
+            "澳洲": "Australia", "澳大利亞": "Australia", "紐西蘭": "New Zealand", "巴布亞紐幾內亞": "Papua New Guinea", "斐 পণ্ডিত": "Fiji", "索羅門群島": "Solomon Islands", "萬那杜": "Vanuatu", "薩摩亞": "Samoa", "東加王國": "Tonga", "吐瓦魯": "Tuvalu", "吉里巴斯": "Kiribati", "馬紹爾群島共和國": "Marshall Islands", "帛琉": "Palau", "諾魯": "Nauru", "密克羅尼西亞聯邦": "Micronesia", "庫克群島": "Cook Islands", "紐埃": "Niue"
+    };
+
+    const alertColors = { "紅色": "#d32f2f", "橙色": "#f57c00", "黃色": "#fbc02d", "灰色": "#78909c", "安全": "#4caf50" };
+
+    async function initApp() {
+        myChart.showLoading();
+        try {
+            const geoRes = await fetch('https://cdn.jsdelivr.net/gh/johan/world.geo.json@master/countries.geo.json');
+            const worldGeoJson = await geoRes.json();
+            echarts.registerMap('worldMap', worldGeoJson);
+            await parseXml();
+            renderMap();
+        } catch (err) {
+            console.error("啟動失敗:", err);
+        }
+        myChart.hideLoading();
+    }
+    
+
+    async function parseXml() {
+        try {
+            const res = await fetch('sp-trwa-rss-1.xml');
+            const xmlText = await res.text();
+            const xmlDoc = new DOMParser().parseFromString(xmlText, "text/xml");
+            const items = xmlDoc.querySelectorAll("item");
+            const latestAlerts = {};
+
+            items.forEach(item => {
+                const title = item.querySelector("title")?.textContent || "";
+                const desc = item.querySelector("description")?.textContent || "";
+                const pubDate = item.querySelector("pubDate")?.textContent || "";
+                const time = new Date(pubDate).getTime();
+
+                let level = "灰色";
+                if (title.includes("紅色")) level = "紅色";
+                else if (title.includes("橙色")) level = "橙色";
+                else if (title.includes("黃色")) level = "黃色";
+
+                for (let zhName in countryMapping) {
+                    if (title.includes(zhName)) {
+                        const enName = countryMapping[zhName];
+                        const mainZhName = Object.keys(countryMapping).find(k => countryMapping[k] === enName);
+                        if (!latestAlerts[enName] || time > latestAlerts[enName].time) {
+                            latestAlerts[enName] = { zhName: mainZhName, enName, level, desc, time };
+                        }
+                    }
+                }
+            });
+            latestAlerts["China"] = {
+                zhName: "中國",
+                enName: "China",
+                level: "黃色",
+                desc: "城市監控嚴密故治安穩定，但城鄉醫療資源落差極大，幅員廣大天災多樣。此外，因兩岸情勢特殊，赴當地經商或旅遊需特別留意當地法規與人身安全。中共近年持續增(修)相關國安法令，發生多起國人遭中共有關部門非法扣押、留置、盤查等案件，嚴重威脅國人赴陸港澳之人身安全。",
+                time: Date.now()
+            };
+            alertDataArray = Object.values(latestAlerts);
+        } catch (e) { console.error("XML 解析錯誤"); }
+    }
+
+    function renderMap() {
+        const seriesData = alertDataArray.map(item => ({
+            name: item.enName, zhName: item.zhName, level: item.level, reason: item.desc,
+            itemStyle: { areaColor: alertColors[item.level] }
+        }));
+
+        myChart.setOption({
+            tooltip: { trigger: 'item', formatter: params => params.data ? `<b>${params.data.zhName}</b><br/>警示等級：${params.data.level}` : params.name },
+            series: [{ 
+                type: 'map', map: 'worldMap', 
+                roam: false, top: 20, bottom: 10,
+                emphasis: { itemStyle: { areaColor: '#3498db' } }, data: seriesData 
+            }]
+        });
+    }
+    
+
+    // ✨ 核心功能：將更新畫面的邏輯獨立成一個共用函式
+    function updateDashboard(zhName, level = "安全", reason = "當地目前無特殊外交部旅遊警示，屬相對安全區域。") {
+        // 1. 顯示左側文字面板
+        const panel = document.getElementById('detail-panel');
+        panel.style.display = 'block';
+        panel.style.borderColor = alertColors[level] || '#4caf50';
+        
+        let levelTag = level !== "安全" ? `(${level}警示)` : `(一般狀態)`;
+        document.getElementById('detail-title').innerHTML = `${zhName} <span style="font-size:16px; color:${alertColors[level] || '#4caf50'}">${levelTag}</span>`;
+        document.getElementById('detail-content').innerHTML = reason;
+        
+        // 2. 自動填寫右側表單
+        document.getElementById('country').value = zhName;
+
+        // 3. 繪製雷達圖
+        const radarContainer = document.getElementById('radar-container');
+        radarContainer.style.display = 'block';
+
+        const radarDiv = document.getElementById('radar-chart');
+        if (!radarChart) radarChart = echarts.init(radarDiv);
+
+        const risks = countryRiskData[zhName] || defaultRisks;
+
+        radarChart.setOption({
+            tooltip: { trigger: 'item' },
+            radar: {
+               indicator: [
+                    { name: '🚨 治安', max: 100 }, { name: '🏥 醫療', max: 100 },
+                    { name: '🦠 傳染病', max: 100 }, { name: '🌪️ 天災', max: 100 },
+                    { name: '🚗 交通', max: 100 }
+                ],
+                radius: '60%', center: ['40%', '55%'], // 稍微靠左，不擋到右邊浮動說明
+                name: { textStyle: { color: '#333', fontSize: 12, fontWeight: 'bold' } },
+                splitArea: { areaStyle: { color: ['rgba(0,103,178,0.02)', 'rgba(0,103,178,0.08)'] } },
+                axisLine: { lineStyle: { color: '#ccc' } }, splitLine: { lineStyle: { color: '#ccc' } }
+            },
+            series: [{
+                type: 'radar',
+                data: [{
+                    value: risks, name: zhName + ' 綜合保險需求',
+                    itemStyle: { color: '#0067b2' }, areaStyle: { color: 'rgba(0, 103, 178, 0.4)' }
+                }]
+            }]
+        });
+    }
+
+    // 地圖點擊：呼叫共用函式
+    myChart.on('click', function (params) {
+        if (params.data) {
+            updateDashboard(params.data.zhName, params.data.level, params.data.reason);
+        }
+    });
+
+    // ✨ 新增：搜尋列功能
+    function triggerSearch() {
+        const inputVal = document.getElementById('search-input').value.trim();
+        if (!inputVal) return alert("請輸入國家名稱！");
+
+        // 嘗試從警示陣列中尋找國家
+        const alertInfo = alertDataArray.find(item => item.zhName === inputVal || item.zhName.includes(inputVal));
+
+        if (alertInfo) {
+            // 如果國家有警示，正常顯示警示並高亮地圖
+            updateDashboard(alertInfo.zhName, alertInfo.level, alertInfo.desc);
+            myChart.dispatchAction({ type: 'highlight', seriesIndex: 0, name: alertInfo.enName });
+        } else {
+            // 如果沒有警示，只要名字打對，一樣顯示專屬雷達圖！
+            updateDashboard(inputVal);
+            // 若在 mapping 找得到英文名，也讓他高亮地圖
+            if(countryMapping[inputVal]) {
+                myChart.dispatchAction({ type: 'highlight', seriesIndex: 0, name: countryMapping[inputVal] });
+            }
+        }
+    }
+
+    // 支援按下 Enter 鍵直接搜尋
+    document.getElementById("search-input").addEventListener("keypress", function(event) {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            triggerSearch();
+        }
+    });
+
+    async function askAI() {
+        const btn = document.getElementById('plan-btn');
+        const loadingBox = document.getElementById('ai-loading');
+        const responseDiv = document.getElementById('ai-response');
+        
+        const countryVal = document.getElementById('country').value;
+        const ageVal = document.getElementById('age').value;
+
+        if(!countryVal || !ageVal) return alert("請填寫目的地與年齡！");
+
+        const payload = {
+            country: countryVal, region: document.getElementById('region').value || "無",
+            age: parseInt(ageVal), job: document.getElementById('job').value,
+            activity: document.getElementById('activity').value,
+            dates: `${document.getElementById('start-date').value} 至 ${document.getElementById('end-date').value}`,
+            conditions: document.getElementById('conditions').value || "無"
+        };
+
+        btn.disabled = true;
+        responseDiv.style.display = 'none';
+        loadingBox.style.display = 'block';
+
+        try {
+            const res = await fetch('http://localhost:8000/chat', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            
+            responseDiv.innerText = data.reply;
+            responseDiv.style.display = 'block';
+        } catch (err) {
+            alert("❌ 無法連線至後端 API，請確認 Python 程式已啟動 (localhost:8000)");
+        } finally {
+            loadingBox.style.display = 'none';
+            btn.disabled = false;
+        }
+    }
+    
+
+    initApp();
+    
+    window.onresize = () => {
+        myChart.resize();
+        if (radarChart) radarChart.resize();
+    };
+    
+    
+</script>
+</body>
+</html>
